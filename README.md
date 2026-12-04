@@ -15,38 +15,57 @@ Read first:
 - `docs/DECISIONS.md` (D01–D25), `docs/LIMITATIONS.md` (read before quoting any result; L1: the
   detectors were trained with B/I tags, read as PERSON / not-PERSON since D25)
 
-## Status (2026-11-24)
+## Status (2026-12-04)
 
-All results are pilots: one seed, development sets only. The final evaluation set is locked
-and has not been used.
+Last run: 2026-11-25 (LLM-writer board v2). Nothing has run since. All results are pilots: one
+seed, development sets only. The final evaluation set is locked and has not been used.
 
-| Milestone | State |
-|---|---|
-| M01–M05 | scaffold, data splits, base detector, request banks, attacker prompt (done) |
-| M07 | target detector frozen (`d1-frozen-d1v2-20261110-075731`) |
-| M08 | RL attacker on Modal (TRL GRPO + colocated vLLM); exploits found and gated (D18–D25) |
-| M09 | augmentation sets from the RL attacker (`rl_aug_v1`, `rl_aug_v2`) |
-| M06 / M10 | baselines matched to the RL sets (templates, plain generation, generate-and-filter) and retraining comparisons: rounds 1 and 2 done; LLM-writer arm in progress |
-| M11–M13 | disparities, final test, write-up: not started |
+### Progress
 
-What the pilots show so far (details and numbers in `EXPERIMENTS.yaml`):
+| Milestone | State | What exists |
+|---|---|---|
+| M00–M05 | done | scaffold, data splits, base detector, request banks, attacker prompt |
+| M06 | done (pilot) | template, plain-generation and generate-and-filter baselines, matched to each RL set |
+| M07 / M07b | done | reward; target detector frozen (`d1-frozen-d1v2-20261110-075731`) |
+| M08 | done (pilot) | RL attacker on Modal (TRL GRPO + colocated vLLM); exploits found and gated (D18–D25); 1000-step attack |
+| M09 | done (pilot) | RL augmentation sets `rl_aug_v1`, `rl_aug_v2` (316 rows each) |
+| M10 | **in progress** | retraining round 1 and round 2 done; LLM-writer attack done (3 writers × 200 steps); LLM-writer retraining, RL + gf mix, seeds and final comparison not done |
+| M11 | not started | name disparities |
+| M12 | not started | generalisation, ablations |
+| M13 | not started | write-up and handoff |
 
-- **Round 1** (against the target detector): RL found "Dear …" letters, which the detector
-  missed 72% of the time. Retraining on RL texts closed it (0%), but generate-and-filter nearly
-  matched (1.7%): base-model text already contains that pattern.
-- **Round 2** (against the RL-retrained detector, 1000-step attack): RL found names as the first
-  word followed by certain continuations ("Bob, hi there! …"); held-out misses 0/182 → 29/240,
-  transferring to every detector. Retraining on RL texts closes it (29 → 0) where
-  generate-and-filter (8) and plain generation (11) do not; the base model writes name-first
-  texts but almost never ones the detector misses (0.3% vs 10.7%). Cost: RL's narrow set adds
-  boundary errors and false positives on capitalised first words.
-- **LLM-writer arm** (a large API model with the detector's feedback, same requests, filters
-  and reward): with a small board GLM 5.3 found little (3% held-out misses at 50 steps). With
-  the large board v2, 200 steps each, held-out misses were Mistral Large 25/194 (13%, $3.8),
-  DeepSeek 55/237 (23%, $10.4) and GLM 5.3 104/242 (43%, $11.1), against RL's 29/240 (12%,
-  $3.9, 1000 steps). GLM's misses are all one template ("holder of record on file since
-  intake: NAME, ..."); DeepSeek's and Large's are varied admin fragments ("Pham to review
-  before close"). Whether these texts patch the detector as well as RL's is not tested yet.
+### Where it stands
+
+- **Round 1 was a draw.** RL found "Dear …" letters (72% missed); retraining on RL texts closed
+  it (0%), but generate-and-filter nearly matched (1.7%), since base-model text already has them.
+- **Round 2: RL finds weaknesses the baselines cannot fix.** In round 2 the attacker learned to open with
+  the bare name ("Bob, hi there! …"): held-out misses 0/182 → 29/240, and the pattern transfers
+  to every detector. Retraining on the RL texts closes it (29 → 0); generate-and-filter (8) and
+  plain generation (11) do not, because base-model text almost never contains the missed
+  versions (0.3% vs 10.7%).
+- **But RL data has a cost.** Its narrow set teaches a "first word is a name" shortcut: more
+  boundary errors (precision 0.93 → 0.83 on round-1 texts) and more capitalised first words
+  flagged on name-free text (4 → 9).
+- **And RL is not yet shown to beat a big LLM given the same feedback.** With the large board,
+  200 steps each, held-out misses were Mistral Large 25/194 (13%, $3.8), DeepSeek 55/237
+  (23%, $10.4), GLM 5.3 104/242 (43%, $11.1), against RL's 29/240 (12%, $3.9, 1000 steps).
+  GLM's misses are one template ("holder of record on file since intake: NAME, ..."); DeepSeek's
+  and Large's are varied admin fragments ("Pham to review before close"). With the small board
+  GLM found only 3%: the feedback context mattered more than the model.
+
+So the primary question is open: RL beats ordinary generation and generate-and-filter, but the
+LLM-writer arm finds as many misses or more at similar cost. What decides it is whether the
+LLM-writer texts patch the detector as well as RL's.
+
+### Next
+
+1. Build 316-row sets from the three LLM-writer runs and retrain from the RL-retrained detector,
+   round-2 recipe; compare with RL's 29 → 0 and its side effects.
+2. Mix RL + generate-and-filter data, to keep the fix without the first-word shortcut.
+3. A diversity guard beyond the opening-share one (GLM's single template passes today).
+4. Then seeds and the matched final comparison (M10.3), and M11 disparities.
+
+Numbers and run ids for all of the above: `EXPERIMENTS.yaml`.
 
 ## Quickstart
 
